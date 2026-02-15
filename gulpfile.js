@@ -14,19 +14,25 @@ const easyimport = require('postcss-easy-import');
 const autoprefixer = require('autoprefixer');
 const cssnano = require('cssnano');
 
-function serve(done) {
-    livereload.listen();
-    done();
-}
-
+/**
+ * Error handler for gulp tasks
+ * @param {Function} done - Callback function to signal task completion
+ * @returns {Function} Error handler function
+ */
 function handleError(done) {
     return function (err) {
         if (err) {
             beeper();
+            console.error('[Gulp Error]', err.message || err);
         }
-        return done(err);
+        done(err || null);
     };
-};
+}
+
+function serve(done) {
+    livereload.listen();
+    done();
+}
 
 function hbs(done) {
     pump([
@@ -36,26 +42,30 @@ function hbs(done) {
 }
 
 function css(done) {
+    const processors = [
+        easyimport({prefix: '_'}),
+        autoprefixer(),
+        cssnano()
+    ];
+
     pump([
         src('assets/css/screen.css', {sourcemaps: true}),
-        postcss([
-            easyimport,
-            autoprefixer(),
-            cssnano()
-        ]),
+        postcss(processors),
         dest('assets/built/', {sourcemaps: '.'}),
         livereload()
     ], handleError(done));
 }
 
 function js(done) {
+    const sourceFiles = [
+        'node_modules/@tryghost/shared-theme-assets/assets/js/lib/**/*.js',
+        'node_modules/@tryghost/shared-theme-assets/assets/js/main.js',
+        'assets/js/lib/*.js',
+        'assets/js/main.js'
+    ];
+
     pump([
-        src([
-            'node_modules/@tryghost/shared-theme-assets/assets/js/lib/**/*.js',
-            'node_modules/@tryghost/shared-theme-assets/assets/js/main.js',
-            'assets/js/lib/*.js',
-            'assets/js/main.js'
-        ], {sourcemaps: true}),
+        src(sourceFiles, {sourcemaps: true}),
         concat('main.min.js'),
         uglify(),
         dest('assets/built/', {sourcemaps: '.'}),
@@ -64,15 +74,24 @@ function js(done) {
 }
 
 function zipper(done) {
-    const filename = require('./package.json').name + '.zip';
+    const pkg = require('./package.json');
+    const filename = pkg.name + '.zip';
+    const targetDate = new Date().toISOString().split('T')[0];
+
+    const filesToZip = [
+        '**',
+        '!node_modules',
+        '!node_modules/**',
+        '!dist',
+        '!dist/**',
+        '!yarn-error.log',
+        '!yarn.lock',
+        '!package-lock.json',
+        '!*.map'
+    ];
 
     pump([
-        src([
-            '**',
-            '!node_modules', '!node_modules/**',
-            '!dist', '!dist/**',
-            '!yarn-error.log'
-        ]),
+        src(filesToZip),
         zip(filename),
         dest('dist/')
     ], handleError(done));
